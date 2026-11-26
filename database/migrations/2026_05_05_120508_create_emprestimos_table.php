@@ -6,25 +6,25 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
-       Schema::create('emprestimos', function (Blueprint $table) {
-        $table->id();
-        $table->foreignId('user_id')->constrained('users'); // Vincula ao leitor/usuário[cite: 1]
-        $table->foreignId('livro_id')->constrained('livros'); // Vincula ao livro[cite: 1]
-        $table->date('data_emprestimo');
-        $table->date('data_limite_devolucao'); // Prazo limite[cite: 1]
-        $table->date('data_devolucao')->nullable(); // Registro de saída[cite: 1]
-        $table->timestamps();
-    });
+        Schema::create('emprestimos', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id')->constrained('users')->restrictOnDelete();
+            $table->foreignId('livro_id')->constrained('livros')->restrictOnDelete();
+            $table->date('data_emprestimo');
+            $table->date('data_limite_devolucao');
+            $table->date('data_devolucao')->nullable();
+            $table->decimal('valor_multa', 8, 2)->default(0);
+            $table->string('status_multa', 20)->default('sem_multa'); // sem_multa | pendente | paga
+            $table->timestamps();
+
+            $table->index('data_devolucao');
+            $table->index(['user_id', 'data_devolucao']);
+            $table->index(['livro_id', 'data_devolucao']);
+        });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('emprestimos');

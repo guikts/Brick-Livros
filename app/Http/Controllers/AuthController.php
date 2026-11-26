@@ -2,42 +2,61 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\PerfilUsuario;
+use App\Enums\StatusUsuario;
+use App\Http\Requests\Auth\RegistrarRequest;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use App\Models\User;
 
 class AuthController extends Controller
 {
-    public function registrar(Request $request)
+    public function registrar(RegistrarRequest $request): RedirectResponse
     {
-        // Cria o usuário e salva no banco
-        User::create([
-            'name' => $request->name,
-            'email' => $request->email,
-            'role' => $request->role,
-            'password' => bcrypt($request->password), 
-        ]);
+        $usuario = new User($request->validated());
+        $usuario->role = PerfilUsuario::Cliente->value; // cadastro público = sempre leitor
+        $usuario->save(); // o cast "hashed" já faz o hash da senha
 
-        return redirect('/login')->with('sucesso', 'Conta criada com sucesso! Faça seu login.');
+        return redirect()->route('login')
+            ->with('sucesso', 'Conta criada com sucesso! Faça seu login.');
     }
 
-    public function logar(Request $request)
+    public function logar(Request $request): RedirectResponse
     {
-        $credenciais = $request->only('email', 'password');
+        $credenciais = $request->validate([
+            'email' => ['required', 'email'],
+            'password' => ['required', 'string'],
+        ]);
 
-        if (Auth::attempt($credenciais)) {
-            return redirect('/dashboard');
+        if (! Auth::attempt($credenciais, $request->boolean('remember'))) {
+            return back()
+                ->withErrors(['email' => 'As credenciais fornecidas não correspondem aos nossos registros.'])
+                ->onlyInput('email');
         }
 
-        return back()->withErrors([
-            'email' => 'As credenciais fornecidas não correspondem aos nossos registros.',
-        ]);
+        if (Auth::user()->status === StatusUsuario::Bloqueado->value) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return back()
+                ->withErrors(['email' => 'Sua conta está bloqueada. Procure o balcão de atendimento.'])
+                ->onlyInput('email');
+        }
+
+        $request->session()->regenerate(); // evita session fixation
+
+        return redirect()->intended(route('dashboard'));
     }
 
-
-    public function sair()
+    public function sair(Request $request): RedirectResponse
     {
         Auth::logout();
-        return redirect('/login');
+
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('login');
     }
 }
